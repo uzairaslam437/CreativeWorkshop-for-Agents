@@ -31,7 +31,7 @@ from PIL import (
 )
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from image_inputs import _float_to_16bit, _open, _several_frames, _text_font, _to_8bit  # noqa: E402
+from image_inputs import _float_to_16bit, _int_to_16bit, _open, _several_frames, _text_font, _to_8bit  # noqa: E402
 from brand_kit import design_brand_apply_kit, design_brand_extract_kit  # noqa: E402
 from print_sheet import print_sheet  # noqa: E402
 from sheet_panels import panel_rectangles  # noqa: E402
@@ -1918,6 +1918,8 @@ def invoke(params):
     elif image.mode == "F" and capability != "image.analyze.properties" and settings.get("format") != "tiff":
         # Only a TIFF can keep these as they are, and a report is about the file itself.
         image = _float_to_16bit(image)
+    elif image.mode == "I" and capability != "image.analyze.properties" and settings.get("format") != "tiff":
+        image = _int_to_16bit(image)
     if capability in NEEDS_PIXELS and image.mode in ("RGB", "L") and _has_alpha(image):
         image = image.convert("RGBA" if image.mode == "RGB" else "LA")
     if (image.mode in ("P", "PA", "1") and capability in NEEDS_PIXELS) or (image.mode == "CMYK" and (

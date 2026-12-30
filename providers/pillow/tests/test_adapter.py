@@ -1432,6 +1432,39 @@ class Adapter(unittest.TestCase):
                 with self.subTest(numbers=numbers):
                     self.assertIn("not numbers", self.invoke("image.adjust.grayscale@1", path=saved(*numbers))["error"]["message"])
 
+    def test_32_bit_integer_pictures_keep_their_brightness(self):
+        def saved(*values):
+            path = os.path.join(self.dir, "counts.tif")
+            image = Image.new("I", (len(values), 1))
+            image.putdata(values)
+            image.save(path)
+            return path
+
+        def values(out):
+            image = _open_copy(out["result"]["outputs"]["image"]["path"])
+            return list((image if image.mode.startswith("I;16") else image.convert("L")).get_flattened_data())
+
+        path = saved(0, 16384, 65535)
+        self.assertEqual(values(self.invoke("image.adjust.grayscale@1", path=path)), [0, 64, 255])
+        self.assertEqual(values(self.invoke("image.adjust.invert@1", path=path)), [255, 191, 0])
+        self.assertEqual(values(self.invoke("image.format.convert@1", {"format": "png", "quality": 90}, path)),
+                         [0, 16384, 65535])    # 16 bits
+        self.assertEqual(values(self.invoke("image.geometry.flip@1", path=path)), [65535, 16384, 0])
+        for capability, settings in (("image.filter.blur@1", {"radius": 1}), ("image.filter.sharpen@1", {}),
+                                     ("image.geometry.resize@1", {"width": 6}), ("image.geometry.rotate@1", {"degrees": 90, "expand": True})):
+            with self.subTest(capability=capability):
+                self.assertIn("result", self.invoke(capability, settings, path))
+        same = _open_copy(self.invoke("image.format.convert@1", {"format": "tiff", "quality": 90}, path)["result"]["outputs"]["image"]["path"])
+        self.assertEqual((same.mode, list(same.get_flattened_data())), ("I", [0, 16384, 65535]))
+        props = self.invoke("image.analyze.properties@1", path=path)["result"]["outputs"]["properties"]["props"]
+        self.assertEqual(props["mode"], "I")
+        # As for floats, a value outside the 16-bit range is an error, not another scale.
+        for numbers in ((0, 1, 65536), (-1, 0, 1), (0, 1_000_000, 1)):
+            for capability, settings in (("image.adjust.grayscale@1", {}), ("image.geometry.flip@1", {}),
+                                         ("image.format.convert@1", {"format": "png", "quality": 90})):
+                with self.subTest(numbers=numbers, capability=capability):
+                    self.assertIn("black is 0 and white is 65535", self.invoke(capability, settings, saved(*numbers))["error"]["message"])
+
     def test_properties_describe_a_float_picture_as_it_is(self):
         path = os.path.join(self.dir, "depth.tif")
         for numbers in ((0, 0.25, 1), (0, 80.5, 1200), (0, float("nan"), 1)):

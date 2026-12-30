@@ -83,10 +83,23 @@ def _float_to_16bit(image):
     return image.point(lambda value: value * 65535 + 0.5).convert("I").convert("I;16")
 
 
+def _int_to_16bit(image):
+    """Turn 32-bit integer grays, which PNG and most operations cannot handle, into 16-bit ones."""
+    # Like floats, the range is fixed: the values are 16-bit samples, so 65535 is white.
+    # Pillow's convert() would clip anything brighter without saying so.
+    low, high = image.getextrema()
+    if low < 0 or high > 65535:
+        raise ValueError(f"this picture's 32-bit values run from {low} to {high}, but black is 0 and white is 65535. "
+                         "Save it with values from 0 to 65535, or as a 16-bit TIFF")
+    return image.convert("I;16")
+
+
 def _to_8bit(image):
     """Scale 16-bit grays to 8-bit; Pillow's own convert() clips them to white."""
     if image.mode == "F":
         image = _float_to_16bit(image)
+    elif image.mode == "I":
+        image = _int_to_16bit(image)
     if not image.mode.startswith("I;16"):
         return image
     samples = image.convert("I")
